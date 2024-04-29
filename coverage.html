@@ -61,7 +61,7 @@
 				
 				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/mock.go (0.0%)</option>
 				
-				<option value="file3">github.com/PDOK/uptime-operator/internal/service/service.go (45.5%)</option>
+				<option value="file3">github.com/PDOK/uptime-operator/internal/service/service.go (0.0%)</option>
 				
 				<option value="file4">github.com/PDOK/uptime-operator/internal/service/slack.go (0.0%)</option>
 				
@@ -375,16 +375,16 @@ type UptimeCheckService struct {
         slack    *Slack
 }
 
-func New(options ...UptimeCheckOption) *UptimeCheckService <span class="cov8" title="1">{
+func New(options ...UptimeCheckOption) *UptimeCheckService <span class="cov0" title="0">{
         service := &amp;UptimeCheckService{}
-        for _, option := range options </span><span class="cov8" title="1">{
+        for _, option := range options </span><span class="cov0" title="0">{
                 service = option(service)
         }</span>
-        <span class="cov8" title="1">return service</span>
+        <span class="cov0" title="0">return service</span>
 }
 
-func WithProvider(provider UptimeProvider) UptimeCheckOption <span class="cov8" title="1">{
-        return func(service *UptimeCheckService) *UptimeCheckService </span><span class="cov8" title="1">{
+func WithProvider(provider UptimeProvider) UptimeCheckOption <span class="cov0" title="0">{
+        return func(service *UptimeCheckService) *UptimeCheckService </span><span class="cov0" title="0">{
                 service.provider = provider
                 return service
         }</span>
@@ -401,25 +401,25 @@ func WithProviderName(provider string) UptimeCheckOption <span class="cov0" titl
         }
 }
 
-func WithSlack(slackToken string, slackChannel string) UptimeCheckOption <span class="cov0" title="0">{
+func WithSlack(slackWebhookURL string, slackChannel string) UptimeCheckOption <span class="cov0" title="0">{
         return func(service *UptimeCheckService) *UptimeCheckService </span><span class="cov0" title="0">{
-                if slackToken != "" &amp;&amp; slackChannel != "" </span><span class="cov0" title="0">{
-                        service.slack = NewSlack(slackToken, slackChannel)
+                if slackWebhookURL != "" &amp;&amp; slackChannel != "" </span><span class="cov0" title="0">{
+                        service.slack = NewSlack(slackWebhookURL, slackChannel)
                 }</span>
                 <span class="cov0" title="0">return service</span>
         }
 }
 
-func (r *UptimeCheckService) Mutate(ctx context.Context, mutation m.Mutation, ingressName string, annotations map[string]string) <span class="cov8" title="1">{
+func (r *UptimeCheckService) Mutate(ctx context.Context, mutation m.Mutation, ingressName string, annotations map[string]string) <span class="cov0" title="0">{
         check, err := m.NewUptimeCheck(ingressName, annotations)
         if err != nil </span><span class="cov0" title="0">{
                 r.logAnnotationErr(ctx, err)
                 return
         }</span>
-        <span class="cov8" title="1">if mutation == m.CreateOrUpdate </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">if mutation == m.CreateOrUpdate </span><span class="cov0" title="0">{
                 err = r.provider.CreateOrUpdateCheck(*check)
                 r.logMutation(ctx, err, mutation, check)
-        }</span> else<span class="cov8" title="1"> if mutation == m.Delete </span><span class="cov8" title="1">{
+        }</span> else<span class="cov0" title="0"> if mutation == m.Delete </span><span class="cov0" title="0">{
                 err = r.provider.DeleteCheck(*check)
                 r.logMutation(ctx, err, mutation, check)
         }</span>
@@ -434,7 +434,7 @@ func (r *UptimeCheckService) logAnnotationErr(ctx context.Context, err error) <s
         <span class="cov0" title="0">r.slack.Send(ctx, ":large_red_square: "+msg)</span>
 }
 
-func (r *UptimeCheckService) logMutation(ctx context.Context, err error, mutation m.Mutation, check *m.UptimeCheck) <span class="cov8" title="1">{
+func (r *UptimeCheckService) logMutation(ctx context.Context, err error, mutation m.Mutation, check *m.UptimeCheck) <span class="cov0" title="0">{
         if err != nil </span><span class="cov0" title="0">{
                 msg := fmt.Sprintf("%s of uptime check '%s' (id: %s) failed.", string(mutation), check.Name, check.ID)
                 log.FromContext(ctx).Error(err, msg, "check", check)
@@ -444,9 +444,9 @@ func (r *UptimeCheckService) logMutation(ctx context.Context, err error, mutatio
                 <span class="cov0" title="0">r.slack.Send(ctx, ":large_red_square: "+msg)
                 return</span>
         }
-        <span class="cov8" title="1">msg := fmt.Sprintf("%s of uptime check '%s' (id: %s) succeeded.", string(mutation), check.Name, check.ID)
+        <span class="cov0" title="0">msg := fmt.Sprintf("%s of uptime check '%s' (id: %s) succeeded.", string(mutation), check.Name, check.ID)
         log.FromContext(ctx).Info(msg)
-        if r.slack == nil </span><span class="cov8" title="1">{
+        if r.slack == nil </span><span class="cov0" title="0">{
                 return
         }</span>
         <span class="cov0" title="0">if mutation == m.Delete </span><span class="cov0" title="0">{
@@ -468,26 +468,27 @@ import (
 )
 
 type Slack struct {
-        client    *slack.Client
-        channelID string
+        webhookURL string
+        channelID  string
 }
 
-func NewSlack(token, channelID string) *Slack <span class="cov0" title="0">{
+func NewSlack(webhookURL, channelID string) *Slack <span class="cov0" title="0">{
         return &amp;Slack{
-                client:    slack.New(token),
-                channelID: channelID,
+                webhookURL: webhookURL,
+                channelID:  channelID,
         }
 }</span>
 
 func (s *Slack) Send(ctx context.Context, message string) <span class="cov0" title="0">{
-        channelID, timestamp, err := s.client.PostMessageContext(ctx, s.channelID,
-                slack.MsgOptionText(message, false),
-                slack.MsgOptionUsername(model.OperatorName),
-                slack.MsgOptionIconEmoji(":up:"),
-        )
+        err := slack.PostWebhook(s.webhookURL, &amp;slack.WebhookMessage{
+                Channel:   s.channelID,
+                Text:      message,
+                Username:  model.OperatorName,
+                IconEmoji: ":up:",
+        })
         if err != nil </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Error(err, "failed to post Slack message",
-                        "message", message, "channel", channelID, "timestamp", timestamp)
+                        "message", message, "channel", s.channelID)
         }</span>
 }
 </pre>
