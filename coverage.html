@@ -61,7 +61,7 @@
 				
 				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/mock.go (0.0%)</option>
 				
-				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/pingdom.go (0.0%)</option>
+				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/pingdom.go (75.9%)</option>
 				
 				<option value="file4">github.com/PDOK/uptime-operator/internal/service/service.go (0.0%)</option>
 				
@@ -401,60 +401,60 @@ type PingdomUptimeProvider struct {
 }
 
 // NewPingdomUptimeProvider creates a PingdomUptimeProvider
-func NewPingdomUptimeProvider(settings PingdomSettings) *PingdomUptimeProvider <span class="cov0" title="0">{
+func NewPingdomUptimeProvider(settings PingdomSettings) *PingdomUptimeProvider <span class="cov8" title="1">{
         if settings.APIToken == "" </span><span class="cov0" title="0">{
                 classiclog.Fatal("Pingdom API token is not provided")
         }</span>
-        <span class="cov0" title="0">return &amp;PingdomUptimeProvider{
+        <span class="cov8" title="1">return &amp;PingdomUptimeProvider{
                 settings:   settings,
                 httpClient: &amp;http.Client{Timeout: time.Duration(5) * time.Minute},
         }</span>
 }
 
 // CreateOrUpdateCheck create the given check with Pingdom, or update an existing check. Needs to be idempotent!
-func (m *PingdomUptimeProvider) CreateOrUpdateCheck(ctx context.Context, check model.UptimeCheck) (err error) <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) CreateOrUpdateCheck(ctx context.Context, check model.UptimeCheck) (err error) <span class="cov8" title="1">{
         existingCheckID, err := m.findCheck(ctx, check)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if existingCheckID == checkNotFound </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if existingCheckID == checkNotFound </span><span class="cov8" title="1">{
                 err = m.createCheck(ctx, check)
-        }</span> else<span class="cov0" title="0"> {
+        }</span> else<span class="cov8" title="1"> {
                 err = m.updateCheck(ctx, existingCheckID, check)
         }</span>
-        <span class="cov0" title="0">return err</span>
+        <span class="cov8" title="1">return err</span>
 }
 
 // DeleteCheck deletes the given check from Pingdom
-func (m *PingdomUptimeProvider) DeleteCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) DeleteCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov8" title="1">{
         log.FromContext(ctx).Info("deleting check", "check", check)
 
         existingCheckID, err := m.findCheck(ctx, check)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if existingCheckID == checkNotFound </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if existingCheckID == checkNotFound </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Info(fmt.Sprintf("check with ID '%s' is already deleted", check.ID))
                 return nil
         }</span>
 
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/%d", pingdomURL, existingCheckID), nil)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/%d", pingdomURL, existingCheckID), nil)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">resp, err := m.execRequest(ctx, req)
+        <span class="cov8" title="1">resp, err := m.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 resultBody, _ := io.ReadAll(resp.Body)
                 return fmt.Errorf("got status %d, expected HTTP OK when deleting existing check. Error %s", resp.StatusCode, resultBody)
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func (m *PingdomUptimeProvider) findCheck(ctx context.Context, check model.UptimeCheck) (int64, error) <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) findCheck(ctx context.Context, check model.UptimeCheck) (int64, error) <span class="cov8" title="1">{
         result := checkNotFound
 
         // list all checks managed by uptime-operator. Can be at most 25.000, which is probably sufficient.
@@ -462,100 +462,100 @@ func (m *PingdomUptimeProvider) findCheck(ctx context.Context, check model.Uptim
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
-        <span class="cov0" title="0">req.Header.Add(headerAccept, "application/json")
+        <span class="cov8" title="1">req.Header.Add(headerAccept, "application/json")
         resp, err := m.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 return result, fmt.Errorf("got status %d, expected HTTP OK when listing existing checks", resp.StatusCode)
         }</span>
 
-        <span class="cov0" title="0">checksResponse := make(map[string]any)
+        <span class="cov8" title="1">checksResponse := make(map[string]any)
         err = json.NewDecoder(resp.Body).Decode(&amp;checksResponse)
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
 
-        <span class="cov0" title="0">pingdomChecks := checksResponse["checks"].([]any)
-        for _, rawCheck := range pingdomChecks </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">pingdomChecks := checksResponse["checks"].([]any)
+        for _, rawCheck := range pingdomChecks </span><span class="cov8" title="1">{
                 pingdomCheck := rawCheck.(map[string]any)
                 tags := pingdomCheck["tags"]
                 if tags == nil </span><span class="cov0" title="0">{
                         continue</span>
                 }
-                <span class="cov0" title="0">for _, rawTag := range tags.([]any) </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">for _, rawTag := range tags.([]any) </span><span class="cov8" title="1">{
                         tag := rawTag.(map[string]any)
                         if tag == nil </span><span class="cov0" title="0">{
                                 continue</span>
                         }
-                        <span class="cov0" title="0">tagName := tag["name"].(string)
-                        if strings.HasSuffix(tagName, check.ID) </span><span class="cov0" title="0">{
+                        <span class="cov8" title="1">tagName := tag["name"].(string)
+                        if strings.HasSuffix(tagName, check.ID) </span><span class="cov8" title="1">{
                                 // bingo, we've found the Pingdom check based on our custom ID (check.ID which is stored in a Pingdom tag).
                                 // now we return the actual Pingdom ID which we need for updates/deletes/etc.
                                 pingdomCheckID := pingdomCheck["id"]
-                                if pingdomCheckID != nil &amp;&amp; pingdomCheckID.(float64) &gt; 0 </span><span class="cov0" title="0">{
+                                if pingdomCheckID != nil &amp;&amp; pingdomCheckID.(float64) &gt; 0 </span><span class="cov8" title="1">{
                                         result = int64(pingdomCheckID.(float64))
                                 }</span>
                         }
                 }
         }
-        <span class="cov0" title="0">return result, nil</span>
+        <span class="cov8" title="1">return result, nil</span>
 }
 
-func (m *PingdomUptimeProvider) createCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) createCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov8" title="1">{
         log.FromContext(ctx).Info("creating check", "check", check)
 
         message, err := m.checkToJSON(check, true)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPost, pingdomURL, bytes.NewBuffer(message))
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPost, pingdomURL, bytes.NewBuffer(message))
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">err = m.execRequestWithBody(ctx, req)
+        <span class="cov8" title="1">err = m.execRequestWithBody(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func (m *PingdomUptimeProvider) updateCheck(ctx context.Context, existingPingdomID int64, check model.UptimeCheck) error <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) updateCheck(ctx context.Context, existingPingdomID int64, check model.UptimeCheck) error <span class="cov8" title="1">{
         log.FromContext(ctx).Info("updating check", "check", check, "pingdom ID", existingPingdomID)
 
         message, err := m.checkToJSON(check, false)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/%d", pingdomURL, existingPingdomID), bytes.NewBuffer(message))
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/%d", pingdomURL, existingPingdomID), bytes.NewBuffer(message))
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">err = m.execRequestWithBody(ctx, req)
+        <span class="cov8" title="1">err = m.execRequestWithBody(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType bool) ([]byte, error) <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType bool) ([]byte, error) <span class="cov8" title="1">{
         checkURL, err := url.ParseRequestURI(check.URL)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">port, err := getPort(checkURL)
+        <span class="cov8" title="1">port, err := getPort(checkURL)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">relativeURL := checkURL.Path
-        if checkURL.RawQuery != "" </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">relativeURL := checkURL.Path
+        if checkURL.RawQuery != "" </span><span class="cov8" title="1">{
                 relativeURL += "?" + checkURL.RawQuery
         }</span>
 
         // add the check id (from the k8s annotation) as a tag, so we can latter retrieve the check it during update or delete.
-        <span class="cov0" title="0">check.Tags = append(check.Tags, customIDPrefix+check.ID)
+        <span class="cov8" title="1">check.Tags = append(check.Tags, customIDPrefix+check.ID)
 
         message := map[string]any{
                 "name":       check.Name,
@@ -566,97 +566,97 @@ func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType
                 "resolution": 1,
                 "tags":       check.Tags,
         }
-        if includeType </span><span class="cov0" title="0">{
+        if includeType </span><span class="cov8" title="1">{
                 // update messages shouldn't include 'type', since the type of check can't be modified in Pingdom.
                 message["type"] = "http"
         }</span>
-        <span class="cov0" title="0">if check.Tags != nil &amp;&amp; len(check.Tags) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if check.Tags != nil &amp;&amp; len(check.Tags) &gt; 0 </span><span class="cov8" title="1">{
                 message["tags"] = check.Tags
         }</span>
-        <span class="cov0" title="0">if m.settings.UserIDs != nil &amp;&amp; len(m.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if m.settings.UserIDs != nil &amp;&amp; len(m.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["userids"] = m.settings.UserIDs
         }</span>
-        <span class="cov0" title="0">if m.settings.IntegrationIDs != nil &amp;&amp; len(m.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if m.settings.IntegrationIDs != nil &amp;&amp; len(m.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["integrationids"] = m.settings.IntegrationIDs
         }</span>
 
         // request header need to be submitted in numbered JSON keys
         // for example "requestheader1": key:value, "requestheader2": key:value, etc
-        <span class="cov0" title="0">var headers []string
-        for header := range check.RequestHeaders </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">var headers []string
+        for header := range check.RequestHeaders </span><span class="cov8" title="1">{
                 headers = append(headers, header)
         }</span>
-        <span class="cov0" title="0">sort.Strings(headers)
-        for i, header := range headers </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">sort.Strings(headers)
+        for i, header := range headers </span><span class="cov8" title="1">{
                 message[fmt.Sprintf("requestheader%d", i)] = fmt.Sprintf("%s:%s", header, check.RequestHeaders[header])
         }</span>
 
         // Pingdom doesn't allow both "shouldcontain" and "shouldnotcontain"
-        <span class="cov0" title="0">if check.StringContains != "" </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if check.StringContains != "" </span><span class="cov8" title="1">{
                 message["shouldcontain"] = check.StringContains
-        }</span> else<span class="cov0" title="0"> if check.StringNotContains != "" </span><span class="cov0" title="0">{
+        }</span> else<span class="cov8" title="1"> if check.StringNotContains != "" </span><span class="cov0" title="0">{
                 message["shouldnotcontain"] = check.StringNotContains
         }</span>
 
-        <span class="cov0" title="0">return json.Marshal(message)</span>
+        <span class="cov8" title="1">return json.Marshal(message)</span>
 }
 
-func (m *PingdomUptimeProvider) execRequestWithBody(ctx context.Context, req *http.Request) error <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) execRequestWithBody(ctx context.Context, req *http.Request) error <span class="cov8" title="1">{
         req.Header.Add(headerContentType, "application/json")
         resp, err := m.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 resultBody, _ := io.ReadAll(resp.Body)
                 return fmt.Errorf("got http status %d, while expected 200. Error: %s", resp.StatusCode, resultBody)
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func (m *PingdomUptimeProvider) execRequest(ctx context.Context, req *http.Request) (*http.Response, error) <span class="cov0" title="0">{
+func (m *PingdomUptimeProvider) execRequest(ctx context.Context, req *http.Request) (*http.Response, error) <span class="cov8" title="1">{
         req.Header.Add(headerAuthorization, "Bearer "+m.settings.APIToken)
         resp, err := m.httpClient.Do(req)
         if err != nil </span><span class="cov0" title="0">{
                 return resp, err
         }</span>
-        <span class="cov0" title="0">rateLimitErr := errors.Join(
+        <span class="cov8" title="1">rateLimitErr := errors.Join(
                 handleRateLimits(ctx, resp.Header.Get(headerReqLimitShort)),
                 handleRateLimits(ctx, resp.Header.Get(headerReqLimitLong)),
         )
         return resp, rateLimitErr</span>
 }
 
-func handleRateLimits(ctx context.Context, rateLimitHeader string) error <span class="cov0" title="0">{
+func handleRateLimits(ctx context.Context, rateLimitHeader string) error <span class="cov8" title="1">{
         remaining, resetTime, err := parseRateLimitHeader(rateLimitHeader)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if remaining &lt; 25 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if remaining &lt; 25 </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Info(
                         fmt.Sprintf("Waiting for %d seconds to avoid hitting Pingdom rate limit", resetTime+1),
                         rateLimitHeader, remaining)
 
                 time.Sleep(time.Duration(remaining+1) * time.Second)
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
-func parseRateLimitHeader(header string) (remaining int, resetTime int, err error) <span class="cov0" title="0">{
+func parseRateLimitHeader(header string) (remaining int, resetTime int, err error) <span class="cov8" title="1">{
         if header == "" </span><span class="cov0" title="0">{
                 return 0, 0, nil
         }</span>
-        <span class="cov0" title="0">_, err = fmt.Sscanf(header, "Remaining: %d Time until reset: %d", &amp;remaining, &amp;resetTime)
+        <span class="cov8" title="1">_, err = fmt.Sscanf(header, "Remaining: %d Time until reset: %d", &amp;remaining, &amp;resetTime)
         return</span>
 }
 
-func getPort(checkURL *url.URL) (int, error) <span class="cov0" title="0">{
+func getPort(checkURL *url.URL) (int, error) <span class="cov8" title="1">{
         port := checkURL.Port()
-        if port == "" </span><span class="cov0" title="0">{
+        if port == "" </span><span class="cov8" title="1">{
                 port = "443"
         }</span>
-        <span class="cov0" title="0">return strconv.Atoi(port)</span>
+        <span class="cov8" title="1">return strconv.Atoi(port)</span>
 }
 </pre>
 		
