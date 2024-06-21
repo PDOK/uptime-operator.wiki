@@ -61,7 +61,7 @@
 				
 				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/mock.go (0.0%)</option>
 				
-				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/pingdom.go (75.9%)</option>
+				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/pingdom.go (76.8%)</option>
 				
 				<option value="file4">github.com/PDOK/uptime-operator/internal/service/service.go (0.0%)</option>
 				
@@ -554,10 +554,20 @@ func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType
                 relativeURL += "?" + checkURL.RawQuery
         }</span>
 
-        // add the check id (from the k8s annotation) as a tag, so we can latter retrieve the check it during update or delete.
+        // add the check id (from the k8s annotation) as a tag, so
+        // we can latter retrieve the check during update or delete.
         <span class="cov8" title="1">check.Tags = append(check.Tags, customIDPrefix+check.ID)
 
-        message := map[string]any{
+        // tags can be at most 64 chars long, cut off longer ones
+        for k := range check.Tags </span><span class="cov8" title="1">{
+                tag := check.Tags[k]
+                if len(tag) &gt; 64 </span><span class="cov8" title="1">{
+                        tag = tag[:64]
+                }</span>
+                <span class="cov8" title="1">check.Tags[k] = tag</span>
+        }
+
+        <span class="cov8" title="1">message := map[string]any{
                 "name":       check.Name,
                 "host":       checkURL.Hostname(),
                 "url":        relativeURL,
@@ -569,9 +579,6 @@ func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType
         if includeType </span><span class="cov8" title="1">{
                 // update messages shouldn't include 'type', since the type of check can't be modified in Pingdom.
                 message["type"] = "http"
-        }</span>
-        <span class="cov8" title="1">if check.Tags != nil &amp;&amp; len(check.Tags) &gt; 0 </span><span class="cov8" title="1">{
-                message["tags"] = check.Tags
         }</span>
         <span class="cov8" title="1">if m.settings.UserIDs != nil &amp;&amp; len(m.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["userids"] = m.settings.UserIDs
@@ -644,12 +651,9 @@ func handleRateLimits(ctx context.Context, rateLimitHeader string) error <span c
 }
 
 func parseRateLimitHeader(header string) (remaining int, resetTime int, err error) <span class="cov8" title="1">{
-        if header == "" </span><span class="cov0" title="0">{
-                return 0, 0, nil
-        }</span>
-        <span class="cov8" title="1">_, err = fmt.Sscanf(header, "Remaining: %d Time until reset: %d", &amp;remaining, &amp;resetTime)
-        return</span>
-}
+        _, err = fmt.Sscanf(header, "Remaining: %d Time until reset: %d", &amp;remaining, &amp;resetTime)
+        return
+}</span>
 
 func getPort(checkURL *url.URL) (int, error) <span class="cov8" title="1">{
         port := checkURL.Port()
