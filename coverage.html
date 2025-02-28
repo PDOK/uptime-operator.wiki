@@ -255,9 +255,9 @@ type UptimeCheck struct {
         Name              string            `json:"name"`
         URL               string            `json:"url"`
         Tags              []string          `json:"tags"`
-        RequestHeaders    map[string]string `json:"request_headers"`
-        StringContains    string            `json:"string_contains"`
-        StringNotContains string            `json:"string_not_contains"`
+        RequestHeaders    map[string]string `json:"request_headers"`     //nolint:tagliatelle // grandfathered in
+        StringContains    string            `json:"string_contains"`     //nolint:tagliatelle // grandfathered in
+        StringNotContains string            `json:"string_not_contains"` //nolint:tagliatelle // grandfathered in
 }
 
 func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeCheck, error) <span class="cov8" title="1">{
@@ -581,10 +581,10 @@ func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType
                 // update messages shouldn't include 'type', since the type of check can't be modified in Pingdom.
                 message["type"] = "http"
         }</span>
-        <span class="cov8" title="1">if m.settings.UserIDs != nil &amp;&amp; len(m.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if len(m.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["userids"] = m.settings.UserIDs
         }</span>
-        <span class="cov8" title="1">if m.settings.IntegrationIDs != nil &amp;&amp; len(m.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if len(m.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["integrationids"] = m.settings.IntegrationIDs
         }</span>
 
