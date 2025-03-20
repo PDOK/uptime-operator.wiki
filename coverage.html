@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/PDOK/uptime-operator/internal/controller/ingressroute_controller.go (63.9%)</option>
 				
-				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (96.9%)</option>
+				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (85.4%)</option>
 				
 				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/mock.go (0.0%)</option>
 				
@@ -229,6 +229,7 @@ func (r *IngressRouteReconciler) SetupWithManager(mgr ctrl.Manager) error <span 
 import (
         "fmt"
         "slices"
+        "strconv"
         "strings"
 )
 
@@ -243,6 +244,7 @@ const (
         AnnotationName              = AnnotationBase + "/name"
         AnnotationURL               = AnnotationBase + "/url"
         AnnotationTags              = AnnotationBase + "/tags"
+        AnnotationInterval          = AnnotationBase + "/interval-in-minutes"
         AnnotationRequestHeaders    = AnnotationBase + "/request-headers"
         AnnotationStringContains    = AnnotationBase + "/response-check-for-string-contains"
         AnnotationStringNotContains = AnnotationBase + "/response-check-for-string-not-contains"
@@ -255,6 +257,7 @@ type UptimeCheck struct {
         Name              string            `json:"name"`
         URL               string            `json:"url"`
         Tags              []string          `json:"tags"`
+        Interval          int               `json:"resolution"`
         RequestHeaders    map[string]string `json:"request_headers"`     //nolint:tagliatelle // grandfathered in
         StringContains    string            `json:"string_contains"`     //nolint:tagliatelle // grandfathered in
         StringNotContains string            `json:"string_not_contains"` //nolint:tagliatelle // grandfathered in
@@ -273,11 +276,16 @@ func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeC
         if !ok </span><span class="cov8" title="1">{
                 return nil, fmt.Errorf("%s annotation not found on ingress route %s", AnnotationURL, ingressName)
         }</span>
+        <span class="cov8" title="1">interval, err := getInterval(annotations)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
         <span class="cov8" title="1">check := &amp;UptimeCheck{
                 ID:                id,
                 Name:              name,
                 URL:               url,
                 Tags:              stringToSlice(annotations[AnnotationTags]),
+                Interval:          interval,
                 RequestHeaders:    kvStringToMap(annotations[AnnotationRequestHeaders]),
                 StringContains:    annotations[AnnotationStringContains],
                 StringNotContains: annotations[AnnotationStringNotContains],
@@ -286,6 +294,17 @@ func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeC
                 check.Tags = append(check.Tags, TagManagedBy)
         }</span>
         <span class="cov8" title="1">return check, nil</span>
+}
+
+func getInterval(annotations map[string]string) (int, error) <span class="cov8" title="1">{
+        if _, ok := annotations[AnnotationInterval]; ok </span><span class="cov0" title="0">{
+                interval, err := strconv.Atoi(annotations[AnnotationInterval])
+                if err != nil </span><span class="cov0" title="0">{
+                        return 1, fmt.Errorf("%s annotation should contain integer value: %w", AnnotationInterval, err)
+                }</span>
+                <span class="cov0" title="0">return interval, nil</span>
+        }
+        <span class="cov8" title="1">return 1, nil</span>
 }
 
 func kvStringToMap(s string) map[string]string <span class="cov8" title="1">{
@@ -574,7 +593,7 @@ func (m *PingdomUptimeProvider) checkToJSON(check model.UptimeCheck, includeType
                 "url":        relativeURL,
                 "encryption": true, // assume all checks run over HTTPS
                 "port":       port,
-                "resolution": 1,
+                "resolution": check.Interval,
                 "tags":       check.Tags,
         }
         if includeType </span><span class="cov8" title="1">{
