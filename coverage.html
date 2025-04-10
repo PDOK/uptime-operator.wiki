@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/PDOK/uptime-operator/internal/controller/ingressroute_controller.go (63.9%)</option>
+				<option value="file0">github.com/PDOK/uptime-operator/internal/controller/ingressroute_controller.go (69.7%)</option>
 				
 				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (85.4%)</option>
 				
@@ -114,7 +114,6 @@ import (
 
         m "github.com/PDOK/uptime-operator/internal/model"
         "github.com/PDOK/uptime-operator/internal/service"
-        traefikcontainous "github.com/traefik/traefik/v2/pkg/provider/kubernetes/crd/traefikcontainous/v1alpha1"
         traefikio "github.com/traefik/traefik/v2/pkg/provider/kubernetes/crd/traefikio/v1alpha1"
         apierrors "k8s.io/apimachinery/pkg/api/errors"
         "k8s.io/apimachinery/pkg/runtime"
@@ -134,8 +133,6 @@ type IngressRouteReconciler struct {
         UptimeCheckService *service.UptimeCheckService
 }
 
-//+kubebuilder:rbac:groups=traefik.containo.us,resources=ingressroutes,verbs=get;list;watch
-//+kubebuilder:rbac:groups=traefik.containo.us,resources=ingressroutes/finalizers,verbs=update
 //+kubebuilder:rbac:groups=traefik.io,resources=ingressroutes,verbs=get;list;watch
 //+kubebuilder:rbac:groups=traefik.io,resources=ingressroutes/finalizers,verbs=update
 
@@ -161,24 +158,19 @@ func (r *IngressRouteReconciler) Reconcile(ctx context.Context, req ctrl.Request
 }
 
 func (r *IngressRouteReconciler) getIngressRoute(ctx context.Context, req ctrl.Request) (client.Object, error) <span class="cov8" title="1">{
-        // first try getting "traefik.containo.us/v1alpha1" ingress
-        ingressContainous := &amp;traefikcontainous.IngressRoute{}
-        if err := r.Get(ctx, req.NamespacedName, ingressContainous); err != nil </span><span class="cov0" title="0">{
-                // not found, now try getting "traefik.io/v1alpha1" ingress
-                ingressIo := &amp;traefikio.IngressRoute{}
-                if err = r.Get(ctx, req.NamespacedName, ingressIo); err != nil </span><span class="cov0" title="0">{
-                        // still not found, handle error
-                        logger := log.FromContext(ctx)
-                        if apierrors.IsNotFound(err) </span><span class="cov0" title="0">{
-                                logger.Info("IngressRoute resource not found", "name", req.NamespacedName)
-                        }</span> else<span class="cov0" title="0"> {
-                                logger.Error(err, "unable to fetch IngressRoute resource", "error", err)
-                        }</span>
-                        <span class="cov0" title="0">return nil, err</span>
-                }
-                <span class="cov0" title="0">return ingressIo, nil</span>
+        // try getting "traefik.io/v1alpha1" ingress
+        ingressIo := &amp;traefikio.IngressRoute{}
+        if err := r.Get(ctx, req.NamespacedName, ingressIo); err != nil </span><span class="cov0" title="0">{
+                // still not found, handle error
+                logger := log.FromContext(ctx)
+                if apierrors.IsNotFound(err) </span><span class="cov0" title="0">{
+                        logger.Info("IngressRoute resource not found", "name", req.NamespacedName)
+                }</span> else<span class="cov0" title="0"> {
+                        logger.Error(err, "unable to fetch IngressRoute resource", "error", err)
+                }</span>
+                <span class="cov0" title="0">return nil, err</span>
         }
-        <span class="cov8" title="1">return ingressContainous, nil</span>
+        <span class="cov8" title="1">return ingressIo, nil</span>
 }
 
 func finalizeIfNecessary(ctx context.Context, c client.Client, obj client.Object, finalizerName string, finalizer func() error) (shouldContinue bool, err error) <span class="cov8" title="1">{
@@ -212,10 +204,6 @@ func (r *IngressRouteReconciler) SetupWithManager(mgr ctrl.Manager) error <span 
 
         return ctrl.NewControllerManagedBy(mgr).
                 Named(m.OperatorName).
-                Watches(
-                        &amp;traefikcontainous.IngressRoute{}, // watch "traefik.containo.us/v1alpha1" ingresses
-                        &amp;handler.EnqueueRequestForObject{},
-                        builder.WithPredicates(preCondition)).
                 Watches(
                         &amp;traefikio.IngressRoute{}, // watch "traefik.io/v1alpha1" ingresses
                         &amp;handler.EnqueueRequestForObject{},
