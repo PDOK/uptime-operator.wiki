@@ -57,7 +57,7 @@
 				
 				<option value="file0">github.com/PDOK/uptime-operator/internal/controller/ingressroute_controller.go (69.7%)</option>
 				
-				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (85.4%)</option>
+				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (87.5%)</option>
 				
 				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/betterstack.go (45.3%)</option>
 				
@@ -278,7 +278,7 @@ func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeC
                 ID:                id,
                 Name:              name,
                 URL:               url,
-                Tags:              stringToSlice(annotations[AnnotationTags]),
+                Tags:              parseTags(annotations[AnnotationTags]),
                 Interval:          interval,
                 RequestHeaders:    kvStringToMap(annotations[AnnotationRequestHeaders]),
                 StringContains:    annotations[AnnotationStringContains],
@@ -319,15 +319,25 @@ func kvStringToMap(s string) map[string]string <span class="cov8" title="1">{
         <span class="cov8" title="1">return result</span>
 }
 
-func stringToSlice(s string) []string <span class="cov8" title="1">{
+func parseTags(s string) []string <span class="cov8" title="1">{
         if s == "" </span><span class="cov8" title="1">{
                 return nil
         }</span>
-        <span class="cov8" title="1">var result []string
+
+        <span class="cov8" title="1">seen := make(map[string]struct{})
+        var result []string
         splits := strings.Split(s, ",")
         for _, part := range splits </span><span class="cov8" title="1">{
-                result = append(result, strings.TrimSpace(part))
-        }</span>
+                value := strings.TrimSpace(part)
+                if value == "" </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">if _, ok := seen[value]; ok </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">seen[value] = struct{}{}
+                result = append(result, value)</span>
+        }
         <span class="cov8" title="1">return result</span>
 }
 </pre>
@@ -492,7 +502,7 @@ func (h Client) execRequest(req *http.Request, expectedStatus int) (*http.Respon
         <span class="cov8" title="1">if resp.StatusCode != expectedStatus </span><span class="cov8" title="1">{
                 defer resp.Body.Close()
                 result, _ := io.ReadAll(resp.Body)
-                return nil, fmt.Errorf("got status %d, expected %d. Body: %b", resp.StatusCode, expectedStatus, result)
+                return nil, fmt.Errorf("got status %d, expected %d. Body: %s", resp.StatusCode, expectedStatus, result)
         }</span>
         <span class="cov8" title="1">return resp, nil</span> // caller should close resp.Body!
 }
@@ -1426,7 +1436,7 @@ func StringsToInts(ss []string) ([]int, error) <span class="cov0" title="0">{
 }
 </pre>
 		
-		<pre class="file" id="file10" style="display: none">package util //nolint:revive
+		<pre class="file" id="file10" style="display: none">package util
 
 import (
         "strings"
