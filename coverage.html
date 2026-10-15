@@ -59,15 +59,15 @@
 				
 				<option value="file1">github.com/PDOK/uptime-operator/internal/model/check.go (87.5%)</option>
 				
-				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/betterstack.go (45.3%)</option>
+				<option value="file2">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/betterstack.go (74.6%)</option>
 				
-				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/client.go (30.0%)</option>
+				<option value="file3">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/client.go (76.6%)</option>
 				
 				<option value="file4">github.com/PDOK/uptime-operator/internal/service/providers/betterstack/interval.go (100.0%)</option>
 				
 				<option value="file5">github.com/PDOK/uptime-operator/internal/service/providers/mock/mock.go (0.0%)</option>
 				
-				<option value="file6">github.com/PDOK/uptime-operator/internal/service/providers/pingdom/pingdom.go (76.9%)</option>
+				<option value="file6">github.com/PDOK/uptime-operator/internal/service/providers/pingdom/pingdom.go (0.0%)</option>
 				
 				<option value="file7">github.com/PDOK/uptime-operator/internal/service/service.go (0.0%)</option>
 				
@@ -222,6 +222,7 @@ func (r *IngressRouteReconciler) SetupWithManager(mgr ctrl.Manager) error <span 
 
 import (
         "fmt"
+        "maps"
         "slices"
         "strconv"
         "strings"
@@ -255,6 +256,7 @@ type UptimeCheck struct {
         RequestHeaders    map[string]string `json:"request_headers"`
         StringContains    string            `json:"string_contains"`
         StringNotContains string            `json:"string_not_contains"`
+        Annotations       map[string]string `json:"-"`
 }
 
 func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeCheck, error) <span class="cov8" title="1">{
@@ -283,6 +285,7 @@ func NewUptimeCheck(ingressName string, annotations map[string]string) (*UptimeC
                 RequestHeaders:    kvStringToMap(annotations[AnnotationRequestHeaders]),
                 StringContains:    annotations[AnnotationStringContains],
                 StringNotContains: annotations[AnnotationStringNotContains],
+                Annotations:       maps.Clone(annotations),
         }
         if !slices.Contains(check.Tags, TagManagedBy) </span><span class="cov8" title="1">{
                 check.Tags = append(check.Tags, TagManagedBy)
@@ -359,6 +362,8 @@ import (
 
 const betterStackBaseURL = "https://uptime.betterstack.com"
 
+const annotationConfirmationPeriodEnabled = model.AnnotationBase + "/betterstack-confirmation-period-enabled"
+
 type Settings struct {
         APIToken string
         PageSize int
@@ -386,35 +391,51 @@ func New(settings Settings) *BetterStack <span class="cov8" title="1">{
 
 // CreateOrUpdateCheck create the given check with Better Stack, or update an existing check. Needs to be idempotent!
 func (b *BetterStack) CreateOrUpdateCheck(ctx context.Context, check model.UptimeCheck) (err error) <span class="cov8" title="1">{
-        existingCheckID, err := b.findCheck(check)
+        enabled, err := confirmationPeriodEnabled(check.Annotations)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+        <span class="cov8" title="1">existingCheckID, err := b.findCheck(check)
         if err != nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("failed to find check %s, error: %w", check.ID, err)
         }</span>
         <span class="cov8" title="1">if existingCheckID == p.CheckNotFound </span><span class="cov8" title="1">{ //nolint:nestif // clean enough
                 log.FromContext(ctx).Info("creating check", "check", check)
-                monitorID, err := b.client.createMonitor(check)
-                if err != nil </span><span class="cov8" title="1">{
+                monitorID, err := b.client.createMonitor(check, enabled)
+                if err != nil </span><span class="cov0" title="0">{
                         return fmt.Errorf("failed to create monitor for check %s, error: %w", check.ID, err)
                 }</span>
-                <span class="cov0" title="0">if err = b.client.createMetadata(check.ID, monitorID, check.Tags); err != nil </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">if err = b.client.createMetadata(check.ID, monitorID, check.Tags); err != nil </span><span class="cov0" title="0">{
                         return fmt.Errorf("failed to create metadata for check %s, error: %w", check.ID, err)
                 }</span>
-        } else<span class="cov0" title="0"> {
+        } else<span class="cov8" title="1"> {
                 log.FromContext(ctx).Info("updating check", "check", check, "betterstack ID", existingCheckID)
                 existingMonitor, err := b.client.getMonitor(existingCheckID)
                 if err != nil </span><span class="cov0" title="0">{
                         return fmt.Errorf("failed to get monitor for check %s, error: %w", check.ID, err)
                 }</span>
-                <span class="cov0" title="0">if err = b.client.updateMonitor(check, existingMonitor); err != nil </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">if err = b.client.updateMonitor(check, existingMonitor, enabled); err != nil </span><span class="cov0" title="0">{
                         return fmt.Errorf("failed to update monitor for check %s (betterstack ID: %d), "+
                                 "error: %w", check.ID, existingCheckID, err)
                 }</span>
-                <span class="cov0" title="0">if err = b.client.updateMetadata(check.ID, existingCheckID, check.Tags); err != nil </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">if err = b.client.updateMetadata(check.ID, existingCheckID, check.Tags); err != nil </span><span class="cov0" title="0">{
                         return fmt.Errorf("failed to update metdata for check %s (betterstack ID: %d), "+
                                 "error: %w", check.ID, existingCheckID, err)
                 }</span>
         }
-        <span class="cov0" title="0">return err</span>
+        <span class="cov8" title="1">return err</span>
+}
+
+func confirmationPeriodEnabled(annotations map[string]string) (bool, error) <span class="cov8" title="1">{
+        value, ok := annotations[annotationConfirmationPeriodEnabled]
+        if !ok </span><span class="cov8" title="1">{
+                return true, nil
+        }</span>
+        <span class="cov8" title="1">enabled, err := strconv.ParseBool(value)
+        if err != nil </span><span class="cov8" title="1">{
+                return false, fmt.Errorf("%s annotation should contain boolean value: %w", annotationConfirmationPeriodEnabled, err)
+        }</span>
+        <span class="cov8" title="1">return enabled, nil</span>
 }
 
 // DeleteCheck deletes the given check from Better Stack
@@ -425,19 +446,19 @@ func (b *BetterStack) DeleteCheck(ctx context.Context, check model.UptimeCheck) 
         if err != nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("failed to find check %s, error: %w", check.ID, err)
         }</span>
-        <span class="cov8" title="1">if existingCheckID == p.CheckNotFound </span><span class="cov8" title="1">{
+        <span class="cov8" title="1">if existingCheckID == p.CheckNotFound </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Info(fmt.Sprintf("check with ID '%s' is already deleted", check.ID))
                 return nil
         }</span>
-        <span class="cov0" title="0">if err = b.client.deleteMetadata(check.ID, existingCheckID); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = b.client.deleteMetadata(check.ID, existingCheckID); err != nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("failed to delete metadata for check %s (betterstack ID: %d), "+
                         "error: %w", check.ID, existingCheckID, err)
         }</span>
-        <span class="cov0" title="0">if err = b.client.deleteMonitor(existingCheckID); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = b.client.deleteMonitor(existingCheckID); err != nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("failed to delete monitor for check %s (betterstack ID: %d), "+
                         "error: %w", check.ID, existingCheckID, err)
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 func (b *BetterStack) findCheck(check model.UptimeCheck) (int64, error) <span class="cov8" title="1">{
@@ -447,19 +468,19 @@ func (b *BetterStack) findCheck(check model.UptimeCheck) (int64, error) <span cl
                 return result, err
         }</span>
         <span class="cov8" title="1">for </span><span class="cov8" title="1">{
-                for _, md := range metadata.Data </span><span class="cov0" title="0">{
-                        if md.Attributes != nil &amp;&amp; md.Attributes.Key == check.ID </span><span class="cov0" title="0">{
+                for _, md := range metadata.Data </span><span class="cov8" title="1">{
+                        if md.Attributes != nil &amp;&amp; md.Attributes.Key == check.ID </span><span class="cov8" title="1">{
                                 result, err = strconv.ParseInt(md.Attributes.OwnerID, 10, 64)
                                 if err != nil </span><span class="cov0" title="0">{
                                         return result, fmt.Errorf("failed to parse monitor ID %s to integer", md.Attributes.OwnerID)
                                 }</span>
-                                <span class="cov0" title="0">return result, nil</span>
+                                <span class="cov8" title="1">return result, nil</span>
                         }
                 }
                 <span class="cov8" title="1">if !metadata.HasNext() </span><span class="cov8" title="1">{
                         break</span> // exit infinite loop
                 }
-                <span class="cov0" title="0">metadata, err = metadata.Next(b.client)
+                <span class="cov8" title="1">metadata, err = metadata.Next(b.client)
                 if err != nil </span><span class="cov0" title="0">{
                         return result, err
                 }</span>
@@ -499,7 +520,7 @@ func (h Client) execRequest(req *http.Request, expectedStatus int) (*http.Respon
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov8" title="1">if resp.StatusCode != expectedStatus </span><span class="cov8" title="1">{
+        <span class="cov8" title="1">if resp.StatusCode != expectedStatus </span><span class="cov0" title="0">{
                 defer resp.Body.Close()
                 result, _ := io.ReadAll(resp.Body)
                 return nil, fmt.Errorf("got status %d, expected %d. Body: %s", resp.StatusCode, expectedStatus, result)
@@ -507,12 +528,12 @@ func (h Client) execRequest(req *http.Request, expectedStatus int) (*http.Respon
         <span class="cov8" title="1">return resp, nil</span> // caller should close resp.Body!
 }
 
-func (h Client) execRequestIgnoreResponseBody(req *http.Request, expectedStatus int) error <span class="cov0" title="0">{
+func (h Client) execRequestIgnoreResponseBody(req *http.Request, expectedStatus int) error <span class="cov8" title="1">{
         resp, err := h.execRequest(req, expectedStatus)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
         return nil</span>
 }
 
@@ -568,21 +589,21 @@ func (m MetadataListResponse) HasNext() bool <span class="cov8" title="1">{
 }</span>
 
 // Next paginate though metadata, see https://betterstack.com/docs/uptime/api/pagination/
-func (m MetadataListResponse) Next(client Client) (*MetadataListResponse, error) <span class="cov0" title="0">{
+func (m MetadataListResponse) Next(client Client) (*MetadataListResponse, error) <span class="cov8" title="1">{
         if !m.HasNext() </span><span class="cov0" title="0">{
                 return nil, nil
         }</span>
 
         // Make HTTP request to the next URL
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodGet, m.Pagination.Next, nil)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodGet, m.Pagination.Next, nil)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">resp, err := client.execRequest(req, http.StatusOK)
+        <span class="cov8" title="1">resp, err := client.execRequest(req, http.StatusOK)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
 
         // Parse response
         var nextPage MetadataListResponse
@@ -590,7 +611,7 @@ func (m MetadataListResponse) Next(client Client) (*MetadataListResponse, error)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">return &amp;nextPage, nil</span>
+        <span class="cov8" title="1">return &amp;nextPage, nil</span>
 }
 
 type MetadataValue struct {
@@ -605,57 +626,57 @@ type MetadataUpdateRequest struct {
 }
 
 // createMetadata https://betterstack.com/docs/uptime/api/update-an-existing-metadata-record/
-func (h Client) createMetadata(key string, monitorID int64, tags []string) error <span class="cov0" title="0">{
+func (h Client) createMetadata(key string, monitorID int64, tags []string) error <span class="cov8" title="1">{
         metadataUpdateRequest := MetadataUpdateRequest{
                 Key:       key,
                 OwnerID:   strconv.FormatInt(monitorID, 10),
                 OwnerType: typeMonitor,
         }
-        for _, tag := range tags </span><span class="cov0" title="0">{
+        for _, tag := range tags </span><span class="cov8" title="1">{
                 metadataUpdateRequest.Values = append(metadataUpdateRequest.Values, MetadataValue{tag})
         }</span>
-        <span class="cov0" title="0">body := &amp;bytes.Buffer{}
+        <span class="cov8" title="1">body := &amp;bytes.Buffer{}
         err := json.NewEncoder(body).Encode(&amp;metadataUpdateRequest)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if err := h.execRequestIgnoreResponseBody(req, http.StatusCreated); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err := h.execRequestIgnoreResponseBody(req, http.StatusCreated); err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 // updateMetadata https://betterstack.com/docs/uptime/api/update-an-existing-metadata-record/
-func (h Client) updateMetadata(key string, monitorID int64, tags []string) error <span class="cov0" title="0">{
+func (h Client) updateMetadata(key string, monitorID int64, tags []string) error <span class="cov8" title="1">{
         metadataUpdateRequest := MetadataUpdateRequest{
                 Key:       key,
                 OwnerID:   strconv.FormatInt(monitorID, 10),
                 OwnerType: typeMonitor,
         }
-        for _, tag := range tags </span><span class="cov0" title="0">{
+        for _, tag := range tags </span><span class="cov8" title="1">{
                 metadataUpdateRequest.Values = append(metadataUpdateRequest.Values, MetadataValue{tag})
         }</span>
-        <span class="cov0" title="0">body := &amp;bytes.Buffer{}
+        <span class="cov8" title="1">body := &amp;bytes.Buffer{}
         err := json.NewEncoder(body).Encode(&amp;metadataUpdateRequest)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if err = h.execRequestIgnoreResponseBody(req, http.StatusOK); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = h.execRequestIgnoreResponseBody(req, http.StatusOK); err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 // deleteMetadata https://betterstack.com/docs/uptime/api/update-an-existing-metadata-record/
-func (h Client) deleteMetadata(key string, monitorID int64) error <span class="cov0" title="0">{
+func (h Client) deleteMetadata(key string, monitorID int64) error <span class="cov8" title="1">{
         metadataDeleteRequest := MetadataUpdateRequest{
                 Key:       key,
                 OwnerID:   strconv.FormatInt(monitorID, 10),
@@ -667,14 +688,14 @@ func (h Client) deleteMetadata(key string, monitorID int64) error <span class="c
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPost, betterStackBaseURL+"/api/v3/metadata", body)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if err = h.execRequestIgnoreResponseBody(req, http.StatusNoContent); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = h.execRequestIgnoreResponseBody(req, http.StatusNoContent); err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 type MonitorRequestHeader struct {
@@ -685,16 +706,17 @@ type MonitorRequestHeader struct {
 }
 
 type MonitorCreateOrUpdateRequest struct {
-        MonitorType       string                 `json:"monitor_type"`
-        URL               string                 `json:"url"`
-        PronounceableName string                 `json:"pronounceable_name"`
-        Port              int                    `json:"port"`
-        Email             bool                   `json:"email"`
-        Sms               bool                   `json:"sms"`
-        Call              bool                   `json:"call"`
-        RequiredKeyword   string                 `json:"required_keyword"`
-        CheckFrequency    int                    `json:"check_frequency"`
-        RequestHeaders    []MonitorRequestHeader `json:"request_headers"`
+        MonitorType        string                 `json:"monitor_type"`
+        URL                string                 `json:"url"`
+        PronounceableName  string                 `json:"pronounceable_name"`
+        Port               int                    `json:"port"`
+        Email              bool                   `json:"email"`
+        Sms                bool                   `json:"sms"`
+        Call               bool                   `json:"call"`
+        RequiredKeyword    string                 `json:"required_keyword"`
+        CheckFrequency     int                    `json:"check_frequency"`
+        ConfirmationPeriod int                    `json:"confirmation_period"`
+        RequestHeaders     []MonitorRequestHeader `json:"request_headers"`
 }
 
 type MonitorCreateResponse struct {
@@ -705,8 +727,8 @@ type MonitorCreateResponse struct {
 }
 
 // createMonitor https://betterstack.com/docs/uptime/api/create-a-new-monitor/
-func (h Client) createMonitor(check model.UptimeCheck) (int64, error) <span class="cov8" title="1">{
-        createRequest := checkToMonitor(check)
+func (h Client) createMonitor(check model.UptimeCheck, confirmationPeriodEnabled bool) (int64, error) <span class="cov8" title="1">{
+        createRequest := checkToMonitor(check, confirmationPeriodEnabled)
 
         body := &amp;bytes.Buffer{}
         err := json.NewEncoder(body).Encode(createRequest)
@@ -718,62 +740,62 @@ func (h Client) createMonitor(check model.UptimeCheck) (int64, error) <span clas
                 return -1, err
         }</span>
         <span class="cov8" title="1">resp, err := h.execRequest(req, http.StatusCreated)
-        if err != nil </span><span class="cov8" title="1">{
+        if err != nil </span><span class="cov0" title="0">{
                 return -1, err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
 
         var createResponse *MonitorCreateResponse
         err = json.NewDecoder(resp.Body).Decode(&amp;createResponse)
         if err != nil </span><span class="cov0" title="0">{
                 return -1, err
         }</span>
-        <span class="cov0" title="0">monitorID, err := strconv.ParseInt(createResponse.Data.ID, 10, 64)
+        <span class="cov8" title="1">monitorID, err := strconv.ParseInt(createResponse.Data.ID, 10, 64)
         if err != nil </span><span class="cov0" title="0">{
                 return -1, err
         }</span>
-        <span class="cov0" title="0">return monitorID, nil</span>
+        <span class="cov8" title="1">return monitorID, nil</span>
 }
 
 // updateMonitor https://betterstack.com/docs/uptime/api/update-an-existing-monitor/
-func (h Client) updateMonitor(check model.UptimeCheck, existingMonitor *MonitorGetResponse) error <span class="cov0" title="0">{
-        updateRequest := checkToMonitor(check)
+func (h Client) updateMonitor(check model.UptimeCheck, existingMonitor *MonitorGetResponse, confirmationPeriodEnabled bool) error <span class="cov8" title="1">{
+        updateRequest := checkToMonitor(check, confirmationPeriodEnabled)
 
         if existingMonitor == nil || existingMonitor.Data == nil || existingMonitor.Data.Attributes == nil </span><span class="cov0" title="0">{
                 return fmt.Errorf("invalid monitor response, expected values are nil: %v", existingMonitor)
         }</span>
         // Remove all existing headers (since the API works with HTTP PATCH, to avoid duplicate headers).
-        <span class="cov0" title="0">for _, existingHeader := range existingMonitor.Data.Attributes.RequestHeaders </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">for _, existingHeader := range existingMonitor.Data.Attributes.RequestHeaders </span><span class="cov8" title="1">{
                 updateRequest.RequestHeaders = append(updateRequest.RequestHeaders, MonitorRequestHeader{
                         ID:      existingHeader.ID,
                         Destroy: true,
                 })
         }</span>
-        <span class="cov0" title="0">body := &amp;bytes.Buffer{}
+        <span class="cov8" title="1">body := &amp;bytes.Buffer{}
         err := json.NewEncoder(body).Encode(&amp;updateRequest)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPatch, fmt.Sprintf("%s/api/v2/monitors/%s", betterStackBaseURL, existingMonitor.Data.ID), body)
+        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPatch, fmt.Sprintf("%s/api/v2/monitors/%s", betterStackBaseURL, existingMonitor.Data.ID), body)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if err = h.execRequestIgnoreResponseBody(req, http.StatusOK); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = h.execRequestIgnoreResponseBody(req, http.StatusOK); err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 // deleteMonitor https://betterstack.com/docs/uptime/api/delete-an-existing-monitor/
-func (h Client) deleteMonitor(monitorID int64) error <span class="cov0" title="0">{
+func (h Client) deleteMonitor(monitorID int64) error <span class="cov8" title="1">{
         req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/v2/monitors/%d", betterStackBaseURL, monitorID), nil)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">if err = h.execRequestIgnoreResponseBody(req, http.StatusNoContent); err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err = h.execRequestIgnoreResponseBody(req, http.StatusNoContent); err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov8" title="1">return nil</span>
 }
 
 type MonitorGetResponse struct {
@@ -781,37 +803,38 @@ type MonitorGetResponse struct {
                 ID         string `json:"id"`
                 Type       string `json:"type"`
                 Attributes *struct {
-                        URL               string                 `json:"url"`
-                        PronounceableName string                 `json:"pronounceable_name"`
-                        MonitorType       string                 `json:"monitor_type"`
-                        RequiredKeyword   string                 `json:"required_keyword"`
-                        CheckFrequency    int                    `json:"check_frequency"`
-                        RequestHeaders    []MonitorRequestHeader `json:"request_headers"`
+                        URL                string                 `json:"url"`
+                        PronounceableName  string                 `json:"pronounceable_name"`
+                        MonitorType        string                 `json:"monitor_type"`
+                        RequiredKeyword    string                 `json:"required_keyword"`
+                        CheckFrequency     int                    `json:"check_frequency"`
+                        ConfirmationPeriod int                    `json:"confirmation_period"`
+                        RequestHeaders     []MonitorRequestHeader `json:"request_headers"`
                 } `json:"attributes"`
         } `json:"data"`
 }
 
-func (h Client) getMonitor(monitorID int64) (*MonitorGetResponse, error) <span class="cov0" title="0">{
+func (h Client) getMonitor(monitorID int64) (*MonitorGetResponse, error) <span class="cov8" title="1">{
         req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/v2/monitors/%d", betterStackBaseURL, monitorID), nil)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
 
-        <span class="cov0" title="0">resp, err := h.execRequest(req, http.StatusOK)
+        <span class="cov8" title="1">resp, err := h.execRequest(req, http.StatusOK)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">defer resp.Body.Close()
+        <span class="cov8" title="1">defer resp.Body.Close()
 
         var existingMonitor *MonitorGetResponse
         err = json.NewDecoder(resp.Body).Decode(&amp;existingMonitor)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov0" title="0">return existingMonitor, nil</span>
+        <span class="cov8" title="1">return existingMonitor, nil</span>
 }
 
-func checkToMonitor(check model.UptimeCheck) MonitorCreateOrUpdateRequest <span class="cov8" title="1">{
+func checkToMonitor(check model.UptimeCheck, confirmationPeriodEnabled bool) MonitorCreateOrUpdateRequest <span class="cov8" title="1">{
         var request MonitorCreateOrUpdateRequest
         switch </span>{
         case check.StringContains != "":<span class="cov8" title="1">
@@ -832,8 +855,14 @@ func checkToMonitor(check model.UptimeCheck) MonitorCreateOrUpdateRequest <span 
         <span class="cov8" title="1">request.URL = check.URL
         request.PronounceableName = check.Name
         request.Port = 443
-        request.CheckFrequency = toSupportedInterval(check.Interval)
-        request.Email = false
+        var supportedInterval = toSupportedInterval(check.Interval)
+        request.CheckFrequency = supportedInterval
+        if confirmationPeriodEnabled </span><span class="cov8" title="1">{
+                request.ConfirmationPeriod = supportedInterval + 1
+        }</span> else<span class="cov8" title="1"> {
+                request.ConfirmationPeriod = 0
+        }</span>
+        <span class="cov8" title="1">request.Email = false
         request.Sms = false
         request.Call = false
         for name, value := range check.RequestHeaders </span><span class="cov8" title="1">{
@@ -957,60 +986,60 @@ type Pingdom struct {
 }
 
 // New creates a Pingdom
-func New(settings Settings) *Pingdom <span class="cov8" title="1">{
+func New(settings Settings) *Pingdom <span class="cov0" title="0">{
         if settings.APIToken == "" </span><span class="cov0" title="0">{
                 classiclog.Fatal("Pingdom API token is not provided")
         }</span>
-        <span class="cov8" title="1">return &amp;Pingdom{
+        <span class="cov0" title="0">return &amp;Pingdom{
                 settings:   settings,
                 httpClient: &amp;http.Client{Timeout: time.Duration(5) * time.Minute},
         }</span>
 }
 
 // CreateOrUpdateCheck create the given check with Pingdom, or update an existing check. Needs to be idempotent!
-func (p *Pingdom) CreateOrUpdateCheck(ctx context.Context, check model.UptimeCheck) (err error) <span class="cov8" title="1">{
+func (p *Pingdom) CreateOrUpdateCheck(ctx context.Context, check model.UptimeCheck) (err error) <span class="cov0" title="0">{
         existingCheckID, err := p.findCheck(ctx, check)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">if existingCheckID == providers.CheckNotFound </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">if existingCheckID == providers.CheckNotFound </span><span class="cov0" title="0">{
                 err = p.createCheck(ctx, check)
-        }</span> else<span class="cov8" title="1"> {
+        }</span> else<span class="cov0" title="0"> {
                 err = p.updateCheck(ctx, existingCheckID, check)
         }</span>
-        <span class="cov8" title="1">return err</span>
+        <span class="cov0" title="0">return err</span>
 }
 
 // DeleteCheck deletes the given check from Pingdom
-func (p *Pingdom) DeleteCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov8" title="1">{
+func (p *Pingdom) DeleteCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov0" title="0">{
         log.FromContext(ctx).Info("deleting check", "check", check)
 
         existingCheckID, err := p.findCheck(ctx, check)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">if existingCheckID == providers.CheckNotFound </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">if existingCheckID == providers.CheckNotFound </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Info(fmt.Sprintf("check with ID '%s' is already deleted", check.ID))
                 return nil
         }</span>
 
-        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/%d", pingdomURL, existingCheckID), nil)
+        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/%d", pingdomURL, existingCheckID), nil)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">resp, err := p.execRequest(ctx, req)
+        <span class="cov0" title="0">resp, err := p.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">defer resp.Body.Close()
+        <span class="cov0" title="0">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 resultBody, _ := io.ReadAll(resp.Body)
                 return fmt.Errorf("got status %d, expected HTTP OK when deleting existing check. Error %s", resp.StatusCode, resultBody)
         }</span>
-        <span class="cov8" title="1">return nil</span>
+        <span class="cov0" title="0">return nil</span>
 }
 
-func (p *Pingdom) findCheck(ctx context.Context, check model.UptimeCheck) (int64, error) <span class="cov8" title="1">{
+func (p *Pingdom) findCheck(ctx context.Context, check model.UptimeCheck) (int64, error) <span class="cov0" title="0">{
         result := providers.CheckNotFound
 
         // list all checks managed by uptime-operator. Can be at most 25.000, which is probably sufficient.
@@ -1018,112 +1047,112 @@ func (p *Pingdom) findCheck(ctx context.Context, check model.UptimeCheck) (int64
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
-        <span class="cov8" title="1">req.Header.Add(providers.HeaderAccept, providers.MediaTypeJSON)
+        <span class="cov0" title="0">req.Header.Add(providers.HeaderAccept, providers.MediaTypeJSON)
         resp, err := p.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
-        <span class="cov8" title="1">defer resp.Body.Close()
+        <span class="cov0" title="0">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 return result, fmt.Errorf("got status %d, expected HTTP OK when listing existing checks", resp.StatusCode)
         }</span>
 
-        <span class="cov8" title="1">checksResponse := make(map[string]any)
+        <span class="cov0" title="0">checksResponse := make(map[string]any)
         err = json.NewDecoder(resp.Body).Decode(&amp;checksResponse)
         if err != nil </span><span class="cov0" title="0">{
                 return result, err
         }</span>
 
-        <span class="cov8" title="1">pingdomChecks := checksResponse["checks"].([]any)
-        for _, rawCheck := range pingdomChecks </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">pingdomChecks := checksResponse["checks"].([]any)
+        for _, rawCheck := range pingdomChecks </span><span class="cov0" title="0">{
                 pingdomCheck := rawCheck.(map[string]any)
                 tags := pingdomCheck["tags"]
                 if tags == nil </span><span class="cov0" title="0">{
                         continue</span>
                 }
-                <span class="cov8" title="1">for _, rawTag := range tags.([]any) </span><span class="cov8" title="1">{
+                <span class="cov0" title="0">for _, rawTag := range tags.([]any) </span><span class="cov0" title="0">{
                         tag := rawTag.(map[string]any)
                         if tag == nil </span><span class="cov0" title="0">{
                                 continue</span>
                         }
-                        <span class="cov8" title="1">tagName := tag["name"].(string)
-                        if strings.HasSuffix(tagName, check.ID) </span><span class="cov8" title="1">{
+                        <span class="cov0" title="0">tagName := tag["name"].(string)
+                        if strings.HasSuffix(tagName, check.ID) </span><span class="cov0" title="0">{
                                 // bingo, we've found the Pingdom check based on our custom ID (check.ID which is stored in a Pingdom tag).
                                 // now we return the actual Pingdom ID which we need for updates/deletes/etc.
                                 pingdomCheckID := pingdomCheck["id"]
-                                if pingdomCheckID != nil &amp;&amp; pingdomCheckID.(float64) &gt; 0 </span><span class="cov8" title="1">{
+                                if pingdomCheckID != nil &amp;&amp; pingdomCheckID.(float64) &gt; 0 </span><span class="cov0" title="0">{
                                         result = int64(pingdomCheckID.(float64))
                                 }</span>
                         }
                 }
         }
-        <span class="cov8" title="1">return result, nil</span>
+        <span class="cov0" title="0">return result, nil</span>
 }
 
-func (p *Pingdom) createCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov8" title="1">{
+func (p *Pingdom) createCheck(ctx context.Context, check model.UptimeCheck) error <span class="cov0" title="0">{
         log.FromContext(ctx).Info("creating check", "check", check)
 
         message, err := p.checkToJSON(check, true)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPost, pingdomURL, bytes.NewBuffer(message))
+        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPost, pingdomURL, bytes.NewBuffer(message))
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">err = p.execRequestWithBody(ctx, req)
+        <span class="cov0" title="0">err = p.execRequestWithBody(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">return nil</span>
+        <span class="cov0" title="0">return nil</span>
 }
 
-func (p *Pingdom) updateCheck(ctx context.Context, existingPingdomID int64, check model.UptimeCheck) error <span class="cov8" title="1">{
+func (p *Pingdom) updateCheck(ctx context.Context, existingPingdomID int64, check model.UptimeCheck) error <span class="cov0" title="0">{
         log.FromContext(ctx).Info("updating check", "check", check, "pingdom ID", existingPingdomID)
 
         message, err := p.checkToJSON(check, false)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/%d", pingdomURL, existingPingdomID), bytes.NewBuffer(message))
+        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("%s/%d", pingdomURL, existingPingdomID), bytes.NewBuffer(message))
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">err = p.execRequestWithBody(ctx, req)
+        <span class="cov0" title="0">err = p.execRequestWithBody(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">return nil</span>
+        <span class="cov0" title="0">return nil</span>
 }
 
-func (p *Pingdom) checkToJSON(check model.UptimeCheck, includeType bool) ([]byte, error) <span class="cov8" title="1">{
+func (p *Pingdom) checkToJSON(check model.UptimeCheck, includeType bool) ([]byte, error) <span class="cov0" title="0">{
         checkURL, err := url.ParseRequestURI(check.URL)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov8" title="1">port, err := getPort(checkURL)
+        <span class="cov0" title="0">port, err := getPort(checkURL)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
-        <span class="cov8" title="1">relativeURL := checkURL.Path
-        if checkURL.RawQuery != "" </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">relativeURL := checkURL.Path
+        if checkURL.RawQuery != "" </span><span class="cov0" title="0">{
                 relativeURL += "?" + checkURL.RawQuery
         }</span>
 
         // add the check id (from the k8s annotation) as a tag, so
         // we can latter retrieve the check during update or delete.
-        <span class="cov8" title="1">check.Tags = append(check.Tags, customIDPrefix+check.ID)
+        <span class="cov0" title="0">check.Tags = append(check.Tags, customIDPrefix+check.ID)
 
         // tags can be at most 64 chars long, cut off longer ones
-        for k := range check.Tags </span><span class="cov8" title="1">{
+        for k := range check.Tags </span><span class="cov0" title="0">{
                 tag := check.Tags[k]
-                if len(tag) &gt; 64 </span><span class="cov8" title="1">{
+                if len(tag) &gt; 64 </span><span class="cov0" title="0">{
                         tag = tag[:64]
                 }</span>
-                <span class="cov8" title="1">check.Tags[k] = tag</span>
+                <span class="cov0" title="0">check.Tags[k] = tag</span>
         }
 
-        <span class="cov8" title="1">message := map[string]any{
+        <span class="cov0" title="0">message := map[string]any{
                 "name":       check.Name,
                 "host":       checkURL.Hostname(),
                 "url":        relativeURL,
@@ -1132,92 +1161,92 @@ func (p *Pingdom) checkToJSON(check model.UptimeCheck, includeType bool) ([]byte
                 "resolution": check.Interval,
                 "tags":       check.Tags,
         }
-        if includeType </span><span class="cov8" title="1">{
+        if includeType </span><span class="cov0" title="0">{
                 // update messages shouldn't include 'type', since the type of check can't be modified in Pingdom.
                 message["type"] = "http"
         }</span>
-        <span class="cov8" title="1">if len(p.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">if len(p.settings.UserIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["userids"] = p.settings.UserIDs
         }</span>
-        <span class="cov8" title="1">if len(p.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">if len(p.settings.IntegrationIDs) &gt; 0 </span><span class="cov0" title="0">{
                 message["integrationids"] = p.settings.IntegrationIDs
         }</span>
 
         // request header need to be submitted in numbered JSON keys
         // for example "requestheader1": key:value, "requestheader2": key:value, etc
-        <span class="cov8" title="1">var headers []string
-        for header := range check.RequestHeaders </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">var headers []string
+        for header := range check.RequestHeaders </span><span class="cov0" title="0">{
                 headers = append(headers, header)
         }</span>
-        <span class="cov8" title="1">sort.Strings(headers)
-        for i, header := range headers </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">sort.Strings(headers)
+        for i, header := range headers </span><span class="cov0" title="0">{
                 message[fmt.Sprintf("requestheader%d", i)] = fmt.Sprintf("%s:%s", header, check.RequestHeaders[header])
         }</span>
 
         // Pingdom doesn't allow both "shouldcontain" and "shouldnotcontain"
-        <span class="cov8" title="1">if check.StringContains != "" </span><span class="cov8" title="1">{
+        <span class="cov0" title="0">if check.StringContains != "" </span><span class="cov0" title="0">{
                 message["shouldcontain"] = check.StringContains
-        }</span> else<span class="cov8" title="1"> if check.StringNotContains != "" </span><span class="cov0" title="0">{
+        }</span> else<span class="cov0" title="0"> if check.StringNotContains != "" </span><span class="cov0" title="0">{
                 message["shouldnotcontain"] = check.StringNotContains
         }</span>
 
-        <span class="cov8" title="1">return json.Marshal(message)</span>
+        <span class="cov0" title="0">return json.Marshal(message)</span>
 }
 
-func (p *Pingdom) execRequestWithBody(ctx context.Context, req *http.Request) error <span class="cov8" title="1">{
+func (p *Pingdom) execRequestWithBody(ctx context.Context, req *http.Request) error <span class="cov0" title="0">{
         req.Header.Add(providers.HeaderContentType, providers.MediaTypeJSON)
         resp, err := p.execRequest(ctx, req)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">defer resp.Body.Close()
+        <span class="cov0" title="0">defer resp.Body.Close()
         if resp.StatusCode != http.StatusOK </span><span class="cov0" title="0">{
                 resultBody, _ := io.ReadAll(resp.Body)
                 return fmt.Errorf("got http status %d, while expected 200. Error: %s", resp.StatusCode, resultBody)
         }</span>
-        <span class="cov8" title="1">return nil</span>
+        <span class="cov0" title="0">return nil</span>
 }
 
-func (p *Pingdom) execRequest(ctx context.Context, req *http.Request) (*http.Response, error) <span class="cov8" title="1">{
+func (p *Pingdom) execRequest(ctx context.Context, req *http.Request) (*http.Response, error) <span class="cov0" title="0">{
         req.Header.Add(providers.HeaderAuthorization, "Bearer "+p.settings.APIToken)
         req.Header.Add(providers.HeaderUserAgent, model.OperatorName)
         resp, err := p.httpClient.Do(req)
         if err != nil </span><span class="cov0" title="0">{
                 return resp, err
         }</span>
-        <span class="cov8" title="1">rateLimitErr := errors.Join(
+        <span class="cov0" title="0">rateLimitErr := errors.Join(
                 handleRateLimits(ctx, resp.Header.Get(headerReqLimitShort)),
                 handleRateLimits(ctx, resp.Header.Get(headerReqLimitLong)),
         )
         return resp, rateLimitErr</span>
 }
 
-func handleRateLimits(ctx context.Context, rateLimitHeader string) error <span class="cov8" title="1">{
+func handleRateLimits(ctx context.Context, rateLimitHeader string) error <span class="cov0" title="0">{
         remaining, resetTime, err := parseRateLimitHeader(rateLimitHeader)
         if err != nil </span><span class="cov0" title="0">{
                 return err
         }</span>
-        <span class="cov8" title="1">if remaining &lt; 25 </span><span class="cov0" title="0">{
+        <span class="cov0" title="0">if remaining &lt; 25 </span><span class="cov0" title="0">{
                 log.FromContext(ctx).Info(
                         fmt.Sprintf("Waiting for %d seconds to avoid hitting Pingdom rate limit", resetTime+1),
                         rateLimitHeader, remaining)
 
                 time.Sleep(time.Duration(remaining+1) * time.Second)
         }</span>
-        <span class="cov8" title="1">return nil</span>
+        <span class="cov0" title="0">return nil</span>
 }
 
-func parseRateLimitHeader(header string) (remaining int, resetTime int, err error) <span class="cov8" title="1">{
+func parseRateLimitHeader(header string) (remaining int, resetTime int, err error) <span class="cov0" title="0">{
         _, err = fmt.Sscanf(header, "Remaining: %d Time until reset: %d", &amp;remaining, &amp;resetTime)
         return
 }</span>
 
-func getPort(checkURL *url.URL) (int, error) <span class="cov8" title="1">{
+func getPort(checkURL *url.URL) (int, error) <span class="cov0" title="0">{
         port := checkURL.Port()
-        if port == "" </span><span class="cov8" title="1">{
+        if port == "" </span><span class="cov0" title="0">{
                 port = "443"
         }</span>
-        <span class="cov8" title="1">return strconv.Atoi(port)</span>
+        <span class="cov0" title="0">return strconv.Atoi(port)</span>
 }
 </pre>
 		
