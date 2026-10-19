@@ -858,7 +858,7 @@ func checkToMonitor(check model.UptimeCheck, confirmationPeriodEnabled bool) Mon
         var supportedInterval = toSupportedInterval(check.Interval)
         request.CheckFrequency = supportedInterval
         if confirmationPeriodEnabled </span><span class="cov8" title="1">{
-                request.ConfirmationPeriod = supportedInterval + 1
+                request.ConfirmationPeriod = supportedInterval + 30
         }</span> else<span class="cov8" title="1"> {
                 request.ConfirmationPeriod = 0
         }</span>
